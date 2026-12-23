@@ -7,6 +7,11 @@ as a PNG file with metadata (activity label, video ID).
 
 Usage:
     python scripts/extract_first_frames.py --input_dir data/processed_full/clips --output_dir data/first_frames --manifest data/processed_full/train.jsonl --num_per_activity 10
+
+With --from_clips, frames come from the preprocessed .npz clips instead of the
+source videos, and starting_frames_manifest.jsonl is written for the Wan 2.1 and
+FramePack image-to-video benchmark (see README_FRAMEWORK.md):
+    python scripts/extract_first_frames.py --from_clips --output_dir data/starting_frames --manifest data/processed_full/train.jsonl --num_per_activity 10
 """
 import argparse
 import json
@@ -40,14 +45,63 @@ def extract_first_frame(video_path):
     return frame
 
 
+def extract_starting_frames(activity_videos, output_dir, num_per_activity):
+    """Save the first frame of sampled .npz clips and write the benchmark manifest.
+
+    A source video yields several clips, so the frame must come from the clip
+    itself to match the reference video used for FVD.
+    """
+    entries = []
+    for activity, clips in activity_videos.items():
+        activity_dir = output_dir / activity.replace(" ", "_")
+        activity_dir.mkdir(parents=True, exist_ok=True)
+
+        for clip_info in random.sample(clips, min(num_per_activity, len(clips))):
+            npz_path = Path(clip_info.get("npz") or "")
+            if not npz_path.is_file():
+                print(f"  WARNING: Clip not found: {clip_info.get('npz')}")
+                continue
+
+            with np.load(npz_path) as data:
+                frame = data["frames"][0]  # RGB uint8 (H, W, 3)
+
+            frame_path = activity_dir / f"{npz_path.stem}_frame0.png"
+            if not cv2.imwrite(str(frame_path), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)):
+                raise RuntimeError(f"Could not write {frame_path}")
+
+            entries.append({
+                "frame_path": str(frame_path),
+                "video_path": str(npz_path),
+                "video_id": npz_path.stem,
+                "activity": activity,
+                "prompt": clip_info["prompt"],
+            })
+            print(f"  Saved: {frame_path}")
+
+    if not entries:
+        raise SystemExit("ERROR: No frames extracted; check the clip paths in the manifest")
+
+    manifest_path = output_dir / "starting_frames_manifest.jsonl"
+    with open(manifest_path, "w") as f:
+        for entry in entries:
+            f.write(json.dumps(entry) + "\n")
+
+    print(f"\nExtracted {len(entries)} frames")
+    print(f"Manifest saved to {manifest_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Extract first frames from reference videos")
-    parser.add_argument("--input_dir", type=str, required=True, help="Directory containing video files")
+    parser.add_argument("--input_dir", type=str, help="Directory containing video files (required unless --from_clips)")
     parser.add_argument("--output_dir", type=str, required=True, help="Directory to save first frames")
     parser.add_argument("--manifest", type=str, required=True, help="Path to manifest JSONL file")
     parser.add_argument("--num_per_activity", type=int, default=10, help="Number of frames per activity")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for sampling")
+    parser.add_argument("--from_clips", action="store_true",
+                        help="Use the preprocessed .npz clips and write starting_frames_manifest.jsonl")
     args = parser.parse_args()
+    if not args.from_clips and not args.input_dir:
+        parser.error("--input_dir is required unless --from_clips is set")
     
     random.seed(args.seed)
     
@@ -73,6 +127,10 @@ def main():
     # Create output directory
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    
+    if args.from_clips:
+        extract_starting_frames(activity_videos, output_dir, args.num_per_activity)
+        return
     
     # Sample and extract frames
     extracted_info = []
