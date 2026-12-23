@@ -19,7 +19,9 @@ This document provides comprehensive instructions for running the FVD (Fréchet 
 
 ## Overview
 
-This framework compares image-to-video (I2V) generation methods using the official FVD metric from the paper ["Towards Accurate Generative Models of Video"](https://openreview.net/pdf?id=rylgEULtdN).
+This framework compares image-to-video (I2V) generation methods using an implementation of FVD, the metric introduced in ["Towards Accurate Generative Models of Video"](https://arxiv.org/abs/1812.01717).
+
+The implementation scales pixels with ImageNet statistics, while the original FVD code scales them to [-1, 1]. Use the scores to compare methods within this repository, not with published FVD values.
 
 **What it does**:
 1. Extracts starting frames from reference videos
@@ -454,17 +456,11 @@ conda install ffmpeg -c conda-forge
 
 ### FVD Score Interpretation
 
-According to the [official paper](https://openreview.net/pdf?id=rylgEULtdN):
+Lower FVD means the generated videos are statistically closer to the reference videos. There is no fixed scale for good or bad scores: they depend on the dataset, the number of videos, and the implementation.
 
-| FVD Range | Quality | Description |
-|-----------|---------|-------------|
-| **< 50** | Exceptional | Nearly indistinguishable from real videos |
-| **50-100** | Excellent | Very close to real videos |
-| **100-300** | Good | Reasonable similarity |
-| **300-500** | Moderate | Noticeable differences |
-| **> 500** | Poor | Significant differences |
-
-**Lower FVD = Better Quality**
+When comparing methods:
+- Use the same number of videos for each. FVD is biased by sample size.
+- Treat small gaps with caution. In the [FVD paper](https://arxiv.org/abs/1812.01717) (Section 4.3.1), human raters agreed with the FVD ranking at close to chance level when two models were less than 50 points apart.
 
 ### Reading Result Files
 
@@ -511,10 +507,10 @@ Example for Wan2.1:
 ```
 
 **Comparison**:
-- **Framepack I2V: 32.49**  Winner (20.2% better)
+- Framepack I2V: 32.49
 - Wan2.1 I2V: 40.73
 
-Both models achieve excellent quality (FVD < 50), but Framepack demonstrates superior temporal coherence and frame conditioning.
+Framepack scored 8.2 points lower on 70 videos per method. This does not establish that it is the better model: the gap is small, only one run is recorded, and the result files do not record the number of inference steps, which differs between the two scripts by default (10 for Wan2.1, 20 for Framepack).
 
 ---
 
