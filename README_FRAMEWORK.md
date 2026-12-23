@@ -59,7 +59,7 @@ This framework compares image-to-video (I2V) generation methods using the offici
 ```bash
 cd /path/to/your/workspace
 git clone <repository-url>
-cd "WAN 2.1"
+cd <repository-folder>
 ```
 
 ### Step 2: Create Conda Environment
@@ -105,9 +105,9 @@ echo "HF_TOKEN=your_huggingface_token_here" > .env
 
 Get your token from: https://huggingface.co/settings/tokens
 
-### Step 5: Download I3D Model (Optional)
+### Step 5: Download I3D Model
 
-The I3D model will be downloaded automatically when first running FVD computation. To download manually:
+Download the I3D weights before computing FVD. They are not downloaded automatically: if the file is missing, `scripts/compute_fvd.py` falls back to ResNet3D-18 features, and those scores are not comparable with I3D scores.
 
 ```bash
 mkdir -p models/i3d
@@ -124,10 +124,11 @@ cd ../..
 
 ```bash
 # 1. Extract starting frames (if not already done)
-python scripts/extract_starting_frames.py \
-    --manifest data/processed_full/manifest.jsonl \
+python scripts/extract_first_frames.py \
+    --from_clips \
+    --manifest data/processed_full/train.jsonl \
     --output_dir data/starting_frames \
-    --samples_per_category 10
+    --num_per_activity 10
 
 # 2. Convert reference videos
 python scripts/convert_reference_videos.py \
@@ -170,23 +171,28 @@ python scripts/compute_fvd.py \
 
 #### 1.1 Extract Starting Frames
 
-Extract the first frame from reference videos to use as conditioning for I2V generation.
+Extract the first frame of each sampled reference clip to use as conditioning for I2V generation. This needs the clips and manifest from `scripts/preprocess.py` (see [`README.md`](README.md)).
 
 ```bash
-python scripts/extract_starting_frames.py \
-    --manifest data/processed_full/manifest.jsonl \
+python scripts/extract_first_frames.py \
+    --from_clips \
+    --manifest data/processed_full/train.jsonl \
     --output_dir data/starting_frames \
-    --samples_per_category 10
+    --num_per_activity 10
 ```
 
 **Parameters**:
-- `--manifest`: Path to video manifest (JSONL format)
+- `--from_clips`: Read the preprocessed `.npz` clips and write the manifest used by the later steps
+- `--manifest`: Clip manifest written by `scripts/preprocess.py`
 - `--output_dir`: Where to save extracted frames
-- `--samples_per_category`: Number of videos per activity category
+- `--num_per_activity`: Number of clips per activity (default: 10)
+- `--seed`: Sampling seed (default: 42)
 
 **Output**:
 - `data/starting_frames/<category>/<video_id>_frame0.png`
 - `data/starting_frames/starting_frames_manifest.jsonl`
+
+The sample may differ from the 70 clips behind the committed results. The names of those clips are in the filenames under `generated_videos/i2v_wan14b_480p/`.
 
 #### 1.2 Convert Reference Videos to MP4
 
@@ -227,7 +233,7 @@ sbatch --export=ALL,NUM_SAMPLES=70,NUM_INFERENCE_STEPS=20 slurm_i2v_wan14b.slurm
 
 **Environment Variables**:
 - `NUM_SAMPLES`: Number of videos to generate (default: 70)
-- `NUM_INFERENCE_STEPS`: Diffusion steps (default: 20)
+- `NUM_INFERENCE_STEPS`: Diffusion steps (default: 10; the FramePack script defaults to 20, so set both to the same value for a matched comparison)
 
 **Monitor Progress**:
 ```bash
@@ -337,7 +343,7 @@ python scripts/benchmark_fvd.py \
 
 | Parameter | Wan2.1 Default | Framepack Default | Description |
 |-----------|---------------|-------------------|-------------|
-| `num_inference_steps` | 20 | 20 | Diffusion denoising steps |
+| `num_inference_steps` | 10 | 20 | Diffusion denoising steps |
 | `num_frames` | 81 | 81 | Frames per video |
 | `height` | 480 | 480 | Video height in pixels |
 | `width` | 832 | 832 | Video width in pixels |
@@ -385,7 +391,8 @@ RuntimeError: CUDA out of memory
 
 **Symptoms**:
 ```
-FileNotFoundError: models/i3d/i3d_rgb.pt not found
+I3D weights not found at models/i3d/i3d_rgb.pt
+Falling back to ResNet3D...
 ```
 
 **Solution**:
@@ -557,20 +564,14 @@ Both models achieve excellent quality (FVD < 50), but Framepack demonstrates sup
 ### Batch Processing Multiple Experiments
 
 ```bash
-# Create experiment script
-cat > run_experiments.sh << 'EOF'
-#!/bin/bash
-
+# --wait blocks until the job ends, so each run is copied before the next overwrites it
 for steps in 10 15 20 30; do
-    echo "Running with $steps inference steps..."
-    sbatch --export=ALL,NUM_INFERENCE_STEPS=$steps,OUTPUT_SUFFIX="_steps${steps}" \
-        slurm_i2v_wan14b.slurm
+    sbatch --wait --export=ALL,NUM_INFERENCE_STEPS=$steps slurm_i2v_wan14b.slurm || break
+    cp -r generated_videos/i2v_wan14b_480p "generated_videos/i2v_wan14b_480p_steps${steps}"
 done
-EOF
-
-chmod +x run_experiments.sh
-./run_experiments.sh
 ```
+
+`slurm_i2v_wan14b.slurm` always writes to `generated_videos/i2v_wan14b_480p`, so do not run these jobs in parallel.
 
 ### Computing FVD for Subset of Videos
 
