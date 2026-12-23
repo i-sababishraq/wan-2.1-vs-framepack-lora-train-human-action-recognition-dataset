@@ -165,7 +165,7 @@ def load_i3d_model(device: str = "cuda", model_path: str = "models/i3d") -> torc
             
             model.to(device)
             model.eval()
-            print("✓ I3D model loaded successfully (official FVD method)")
+            print("✓ I3D model loaded successfully")
             return model
         except Exception as e:
             print(f"Error loading I3D weights: {e}")

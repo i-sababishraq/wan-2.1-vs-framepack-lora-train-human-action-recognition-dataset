@@ -233,13 +233,8 @@ def main():
         print(f"\nWan2.1 I2V FVD:    {wan_fvd:.2f}")
         print(f"Framepack I2V FVD: {framepack_fvd:.2f}")
         print(f"\nDifference:        {abs(wan_fvd - framepack_fvd):.2f}")
-        
-        if wan_fvd < framepack_fvd:
-            improvement = ((framepack_fvd - wan_fvd) / framepack_fvd) * 100
-            print(f"\n🏆 Wan2.1 I2V is better by {improvement:.1f}%")
-        else:
-            improvement = ((wan_fvd - framepack_fvd) / wan_fvd) * 100
-            print(f"\n🏆 Framepack I2V is better by {improvement:.1f}%")
+        print("\nLower FVD is closer to the reference videos. A small gap does not show that")
+        print("one method is better; see 'Understanding Results' in README_FRAMEWORK.md.")
     
     print(f"\n📊 Summary saved to: {summary_file}")
     print("="*80 + "\n")

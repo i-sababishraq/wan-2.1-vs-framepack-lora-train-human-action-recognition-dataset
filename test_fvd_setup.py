@@ -78,7 +78,7 @@ try:
     from pytorch_i3d import InceptionI3d
     print("  ✓ pytorch_i3d installed")
 except ImportError:
-    print("  ⚠ pytorch_i3d not installed (will install when needed)")
+    print("  ⚠ pytorch_i3d not installed (not required)")
 
 # 6. Check model directory
 print("\n6. Checking model directory...")
@@ -88,7 +88,7 @@ model_file = model_dir / "i3d_rgb.pt"
 if model_file.exists():
     print(f"  ✓ I3D model exists: {model_file}")
 else:
-    print(f"  ⚠ I3D model not found (will download when needed)")
+    print(f"  ⚠ I3D model not found; download it as described in README_FRAMEWORK.md, Step 5")
 
 print("\n" + "="*80)
 print("Setup test complete!")
